@@ -1,0 +1,13 @@
+{
+  "name": "werewolf-dual-packs",
+  "version": "1.0.0",
+  "private": true,
+  "description": "13-seat multiplayer Werewolf adaptation",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

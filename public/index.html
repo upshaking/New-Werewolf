@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#111113">
+  <title>狼人杀改</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/roles.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="wordmark" href="/" aria-label="狼人杀改首页"><span class="emblem" aria-hidden="true"></span><span>狼人杀改</span></a>
+      <div class="header-links" id="room-links" hidden>
+        <button class="text-button" type="button" data-open="rules-dialog">规则</button>
+        <button class="text-button" type="button" id="leave-room" hidden>返回首页</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="home" class="home shell">
+    <div class="home-content">
+      <p class="eyebrow home-eyebrow">13 人推理桌游</p>
+      <h1>狼人杀改</h1>
+      <p class="intro">黑狼与白狼各自行动，共享狼方胜负。</p>
+
+      <nav class="game-menu" aria-label="游戏菜单">
+        <button class="menu-primary" type="button" data-entry="solo">
+          <span class="menu-symbol" aria-hidden="true">◈</span>
+          <span><strong>人机模式</strong><small>与 12 位人机同桌</small></span>
+        </button>
+        <button class="menu-button" type="button" data-entry="create"><span class="menu-symbol" aria-hidden="true">＋</span>创建房间</button>
+        <button class="menu-button" type="button" data-entry="join"><span class="menu-symbol" aria-hidden="true">#</span>加入房间</button>
+        <button class="menu-button utility" type="button" data-open="rules-dialog"><span class="menu-symbol" aria-hidden="true">≡</span>查看规则</button>
+        <button class="menu-button utility" type="button" data-open="gallery-dialog"><span class="menu-symbol" aria-hidden="true">◇</span>查看角色立绘</button>
+      </nav>
+      <button class="text-button resume-button" id="resume-room" type="button" hidden>继续上次对局</button>
+      <p class="form-error" id="home-error" role="status" hidden></p>
+    </div>
+
+    <section class="card-preview" aria-label="封面角色">
+      <span class="deck-orbit" aria-hidden="true"></span>
+      <div class="cover-deck" id="cover-deck"></div>
+      <button class="text-button reshuffle" type="button" id="reshuffle">换一张牌</button>
+    </section>
+  </main>
+
+  <main id="room" class="room shell" hidden>
+    <div id="room-content"></div>
+    <div id="room-error" class="toast" role="status" hidden></div>
+  </main>
+
+  <dialog id="entry-dialog" class="modal" aria-labelledby="entry-title">
+    <div class="modal-heading"><h2 id="entry-title">进入对局</h2><form method="dialog"><button class="icon-button" type="submit" aria-label="关闭">×</button></form></div>
+    <form id="entry-form">
+      <label class="field"><span id="entry-name-label">玩家昵称</span><input id="entry-name" name="playerName" type="text" placeholder="输入昵称" maxlength="20" autocomplete="nickname" required></label>
+      <label class="field" id="code-field" hidden>房间码<input id="entry-code" name="roomCode" type="text" placeholder="输入 6 位房间码" minlength="6" maxlength="6" pattern="[A-Za-z0-9]{6}" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+      <label class="field switch-field" id="solo-settings" hidden><input name="soloSheriff" type="checkbox">开启警长竞选</label>
+      <button class="button primary full" type="submit" id="entry-submit">进入对局</button>
+      <p class="form-error" id="entry-error" role="alert" hidden></p>
+    </form>
+  </dialog>
+
+  <dialog id="rules-dialog" class="modal" aria-labelledby="rules-title">
+    <div class="modal-heading"><h2 id="rules-title">游戏规则</h2><form method="dialog"><button class="icon-button" type="submit" aria-label="关闭">×</button></form></div>
+    <div class="rule-copy">
+      <p>每局 13 人。黑狼营与白狼营各两人，只认识同营队友。黑、白狼营每晚分别选刀，最终共享狼人阵营的胜负。</p>
+      <p>守卫和女巫若同晚守救同一个刀口，该玩家仍出局。白狼王存活时可以在昼夜自爆并带走一人。黑狼王死亡时可以带走一人。</p>
+      <p>丘比特在首夜配对，两位情侣知道对方是谁。失去伴侣会殉情。人狼情侣只在场上剩下他们两人时获胜，丘比特选自己组成这类情侣时也按这个条件判胜。其余情况下，丘比特随好人判胜。</p>
+      <p>白天依次发言，再投票放逐。白痴第一次被投票放逐时翻牌免死，之后仍可发言。房主可在开局前选择是否启用警长。</p>
+      <p><a href="/rules" target="_blank" rel="noopener">查看完整规则</a></p>
+    </div>
+  </dialog>
+
+  <dialog id="gallery-dialog" class="modal gallery-modal" aria-labelledby="gallery-title">
+    <div class="modal-heading"><h2 id="gallery-title">角色立绘</h2><form method="dialog"><button class="icon-button" type="submit" aria-label="关闭">×</button></form></div>
+    <div class="gallery-grid" id="gallery-grid"></div>
+  </dialog>
+
+  <dialog id="role-dialog" class="modal role-modal" aria-labelledby="role-title">
+    <div class="modal-heading"><h2 id="role-title"></h2><form method="dialog"><button class="icon-button" type="submit" aria-label="关闭">×</button></form></div>
+    <div id="role-body"></div>
+  </dialog>
+</body>
+</html>
