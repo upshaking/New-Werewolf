@@ -4,7 +4,7 @@ const test = require('node:test');
 const { startGame, getGameView, actGame, tickGame } = require('../game.js');
 const { createAppServer } = require('../server.js');
 
-function makeGame(sheriff = false) {
+function makeGame(sheriff = false, { finishDeal = true, announcementMs = 0 } = {}) {
   const players = Array.from({ length: 13 }, (_, index) => ({
     id: `p${index + 1}`,
     name: `玩家${index + 1}`,
@@ -13,7 +13,7 @@ function makeGame(sheriff = false) {
   const room = {
     players,
     hostId: players[0].id,
-    settings: { sheriff, turnSeconds: 30, speechSeconds: 60 },
+    settings: { sheriff, turnSeconds: 30, speechSeconds: 60, announcementMs },
     game: null,
   };
   let now = 1_000_000;
@@ -31,14 +31,81 @@ function makeGame(sheriff = false) {
     const action = view(id).action;
     return action ? [{ id, action }] : [];
   });
+  const drawAll = () => {
+    for (const { id } of players) {
+      const { action } = view(id);
+      if (action?.type === 'draw') step(id, { target: action.targets[0].id });
+    }
+  };
+  const readyAll = () => {
+    for (const { id } of players) step(id, { choice: 'ready' });
+  };
   const nextDeadline = () => {
     const remainingDeadline = room.game.current?.deadline;
     assert.ok(remainingDeadline > now, `no active deadline in ${room.game.period}`);
     now = remainingDeadline + 1;
     tickGame(room, now);
   };
-  return { room, players, view, ids, first, actions, step, submit, nextDeadline };
+  if (finishDeal) {
+    drawAll();
+    readyAll();
+  }
+  return { room, players, view, ids, first, actions, step, submit, drawAll, readyAll, nextDeadline };
 }
+
+test('players pick distinct face-down cards, confirm privately, and see the public night cues together', () => {
+  const game = makeGame(false, { finishDeal: false, announcementMs: 1600 });
+  const { players, view, step, drawAll, nextDeadline } = game;
+  const [{ id: first }, { id: second }] = players;
+  const initial = view(first);
+  assert.equal(initial.phase, 'deal');
+  assert.equal(initial.day, 0);
+  assert.equal(initial.me.roleId, null);
+  assert.equal(initial.action.type, 'draw');
+  assert.equal(initial.action.targets.length, 13);
+
+  const [card] = initial.action.targets;
+  step(first, { target: card.id });
+  assert.equal(view(first).me.cardNumber, card.seat);
+  assert.ok(view(first).me.roleId);
+  assert.equal(view(second).me.roleId, null);
+  assert.equal(view(second).action.targets.length, 12);
+  assert.throws(() => step(second, { target: card.id }), /已被抽走/);
+  assert.ok(view(second).players.every((player) => !player.role && !player.cardNumber));
+
+  drawAll();
+  assert.equal(view(second).deal.stage, 'ready');
+  for (const { id } of players.slice(0, -1)) step(id, { choice: 'ready' });
+  assert.equal(view(first).phase, 'deal');
+  assert.equal(view(first).deal.readyCount, 12);
+  assert.equal(view(first).announcement, null);
+  step(players.at(-1).id, { choice: 'ready' });
+
+  const night = view(first);
+  assert.match(night.announcement.text, /天黑请闭眼/);
+  assert.equal(night.phase, 'night');
+  assert.equal(night.day, 1);
+  assert.deepEqual(night.announcement, view(second).announcement);
+  assert.equal(view(game.first('cupid')).action, null);
+  nextDeadline();
+  assert.match(view(first).announcement.text, /丘比特请睁眼/);
+  assert.deepEqual(view(first).announcement, view(second).announcement);
+  nextDeadline();
+  assert.equal(view(game.first('cupid')).action.type, 'cupid');
+  assert.equal(view(game.first('villager')).action, null);
+});
+
+test('deal timeouts assign remaining unique cards and allow the first night to start', () => {
+  const { view, players, step, nextDeadline } = makeGame(false, { finishDeal: false });
+  step(players[0].id, { target: 'card-1' });
+  nextDeadline();
+  const cards = players.map(({ id }) => view(id).me.cardNumber);
+  assert.equal(cards[0], 1);
+  assert.equal(new Set(cards).size, 13);
+  assert.equal(view(players[0].id).deal.stage, 'ready');
+  nextDeadline();
+  assert.equal(view(players[0].id).phase, 'night');
+});
 
 test('dealing preserves the 13-role board and keeps other cards private', () => {
   const game = makeGame();
@@ -99,6 +166,35 @@ test('two wolf camps share one knife target, and guarding plus healing still kil
 
   assert.equal(room.game.people[victim].alive, false);
   assert.equal(view(victim).me.alive, false);
+});
+
+test('a split wolf vote reopens only that camp until a winning target is selected', () => {
+  const { view, first, ids, step } = makeGame();
+  const [target, alternate] = ids('villager');
+  const blackKing = first('blackKing');
+  const blackWolf = first('blackWolf');
+  const whiteWolf = first('whiteWolf');
+  step(first('cupid'), { targets: [target, alternate] });
+  step(first('guard'), { pass: true });
+
+  for (const round of [1, 2]) {
+    const vote = view(blackKing).action;
+    assert.equal(vote.voteRound, round);
+    step(blackKing, { target, turnId: vote.id });
+    step(blackWolf, { target: alternate, turnId: vote.id });
+    const retry = view(blackKing).action;
+    assert.equal(retry.voteRound, round + 1);
+    assert.notEqual(retry.id, vote.id);
+    assert.match(retry.title + retry.description, /平票|复投/);
+    assert.equal(view(whiteWolf).action, null);
+    assert.doesNotMatch(JSON.stringify(view(whiteWolf).log), /复投|平票/);
+  }
+
+  step(blackKing, { target });
+  step(blackWolf, { target });
+  assert.match(view(blackKing).me.intel.map(({ text }) => text).join('\n'), /本营选中/);
+  assert.equal(view(whiteWolf).action.type, 'wolfVote');
+  assert.equal(view(whiteWolf).action.voteRound, 1);
 });
 
 test('the night can be interrupted by the white wolf king and resolve chained skills', () => {
@@ -207,11 +303,18 @@ test('the HTTP room supports 13 sessions with host-only dealing and per-seat vie
   const dealt = await roomRequest(`${route}/start`, { token, body: {} });
   assert.equal(dealt.status, 200);
   assert.equal(dealt.data.players.length, 13);
-  assert.ok(dealt.data.game.me.roleId);
+  assert.equal(dealt.data.game.phase, 'deal');
+  assert.equal(dealt.data.game.me.roleId, null);
   const guest = await roomRequest(route, { token: guestToken });
   assert.equal(guest.status, 200);
   assert.notEqual(guest.data.selfId, dealt.data.selfId);
-  assert.ok(guest.data.game.me.roleId);
+  assert.equal(guest.data.game.me.roleId, null);
+  const pick = { kind: 'step', target: 'card-1', turnId: dealt.data.game.action.id };
+  const competing = await Promise.all([token, guestToken].map((seatToken) => (
+    roomRequest(`${route}/action`, { token: seatToken, body: pick })
+  )));
+  assert.deepEqual(competing.map(({ status }) => status).sort(), [200, 400]);
+  assert.ok(competing.find(({ status }) => status === 200).data.game.me.roleId);
   assert.ok(guest.data.game.players.filter(({ id }) => id !== guest.data.selfId).every((player) => !player.roleId && !player.role));
   assert.equal((await roomRequest(`${route}/settings`, { token, body: { sheriff: false } })).status, 409);
 });
@@ -232,6 +335,7 @@ test('solo mode reserves twelve bot seats, keeps roles private, and starts a fre
   assert.equal(dealt.data.game.players.filter((player) => player.bot).length, 12);
   assert.equal(dealt.data.hostId, dealt.data.selfId);
   assert.equal(dealt.data.inviteOrigin, null);
+  assert.equal(dealt.data.game.action.targets.length, 13);
   assert.ok(dealt.data.game.players.filter((player) => player.bot).every((player) => !player.role));
   assert.equal((await api(`${route}/join`, { body: { name: '其他玩家' } })).status, 409);
 
@@ -239,7 +343,8 @@ test('solo mode reserves twelve bot seats, keeps roles private, and starts a fre
   assert.equal(replayed.status, 200);
   assert.equal(replayed.data.round, 2);
   assert.equal(replayed.data.selfId, dealt.data.selfId);
-  assert.ok(replayed.data.game.me.roleId);
+  assert.equal(replayed.data.game.me.roleId, null);
+  assert.equal(replayed.data.game.action.type, 'draw');
 
   const staleAction = await api(`${route}/action`, { token, body: { round: 1, kind: 'step' } });
   assert.equal(staleAction.status, 409);

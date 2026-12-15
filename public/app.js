@@ -12,6 +12,8 @@ const codeInput = document.querySelector('#entry-code');
 const entryError = document.querySelector('#entry-error');
 const homeError = document.querySelector('#home-error');
 const roomError = document.querySelector('#room-error');
+const moderatorCue = document.querySelector('#moderator-cue');
+const moderatorMessage = document.querySelector('#moderator-message');
 const leaveButton = document.querySelector('#leave-room');
 const entrySubmit = document.querySelector('#entry-submit');
 const resumeButton = document.querySelector('#resume-room');
@@ -34,6 +36,8 @@ let mutationPending = false;
 let pollPending = false;
 let pollFailures = 0;
 let toastTimer = 0;
+let cueTimer = 0;
+let cueKey = '';
 let coverRoleId = '';
 let roleRevealed = false;
 
@@ -112,6 +116,8 @@ function revealRole() {
   card.querySelector('[data-reveal]').hidden = true;
   document.querySelector('#my-role-copy').hidden = false;
   document.querySelector('#my-role-intel').hidden = false;
+  const readyButton = document.querySelector('[data-deal-ready]');
+  if (readyButton) readyButton.disabled = false;
   card.querySelector('[data-personal-role]').focus({ preventScroll: true });
 }
 
@@ -189,6 +195,10 @@ function showHome() {
   state = null;
   stateKey = '';
   roleRevealed = false;
+  cueKey = '';
+  clearTimeout(cueTimer);
+  moderatorCue.dataset.visible = 'false';
+  moderatorMessage.textContent = '';
   if (roleDialog.open && roleDialog.dataset.personal === 'true') roleDialog.close();
   roomContent.innerHTML = '';
   roomError.hidden = true;
@@ -204,6 +214,20 @@ function showHome() {
 
 function roomScroll() { window.scrollTo(0, 0); }
 
+function showModeratorCue(view) {
+  const announcement = view.game?.announcement;
+  const key = announcement && `${view.code}:${view.round}:${announcement.id}`;
+  if (!announcement || key === cueKey) return;
+  const remaining = Number(announcement.until) - Date.now() - clockOffset;
+  if (!(remaining > 0)) return;
+  const duration = Math.max(1200, Math.min(remaining, 5000));
+  cueKey = key;
+  clearTimeout(cueTimer);
+  moderatorMessage.textContent = announcement.text;
+  moderatorCue.dataset.visible = 'true';
+  cueTimer = setTimeout(() => { moderatorCue.dataset.visible = 'false'; }, duration);
+}
+
 function displayState(next) {
   if (next.serverTime) clockOffset = next.serverTime - Date.now();
   const { serverTime, ...content } = next;
@@ -212,7 +236,10 @@ function displayState(next) {
     const initial = room.hidden;
     const savedControls = captureControls();
     const oldTurn = turnKey(state?.game?.action);
+    const oldRail = roomContent.querySelector('.seat-rail-list');
+    const railOffset = oldRail?.scrollTop ?? 0;
     const newDeal = !!content.game && (!state?.game || state.code !== content.code || state.round !== content.round);
+    const gainedCard = content.game?.me.cardNumber && (newDeal || state?.game?.me.cardNumber !== content.game.me.cardNumber);
     const changedPhase = phaseKey(state?.game) !== phaseKey(content.game);
     const changedFaction = state?.game?.me.faction !== content.game?.me.faction;
     if (newDeal) {
@@ -227,14 +254,18 @@ function displayState(next) {
     leaveButton.hidden = false;
     leaveButton.textContent = content.game ? '返回首页' : '离开房间';
     roomContent.innerHTML = roomMarkup(content);
+    const rail = roomContent.querySelector('.seat-rail-list');
+    if (rail) rail.scrollTop = railOffset;
     if (!newDeal) restoreControls(savedControls, oldTurn === turnKey(content.game?.action));
-    if (newDeal) document.querySelector('#my-dealt-card')?.classList.add('deal-in');
+    if (gainedCard) document.querySelector('#my-dealt-card')?.classList.add('deal-in');
+    if (newDeal) roomContent.querySelector('.deal-board')?.classList.add('deal-board-in');
     if (changedPhase) roomContent.querySelector('.stage')?.classList.add('phase-in');
     if (changedFaction && content.game && roleDialog.open && roleDialog.dataset.personal === 'true') {
       openRole(content.game.me.roleId, true);
     }
     if (initial) roomScroll();
   }
+  showModeratorCue(content);
   updateClock();
 }
 
@@ -283,8 +314,8 @@ function restoreControls(snapshot, sameTurn) {
 function playerLabel(player) { return player ? `${player.seat} 号 ${player.name}` : ''; }
 
 function seatMarkup(players, { selfId, hostId, speakerId, winners = [], lobby = false, bots = [] }) {
-  const list = lobby ? Array.from({ length: 13 }, (_, index) => players.find((person) => person.seat === index + 1)) : players;
-  return `<ol class="seat-grid">${list.map((player, index) => {
+  const list = lobby ? Array.from({ length: 13 }, (_, index) => players.find((person) => person.seat === index + 1)) : [...players].sort((left, right) => left.seat - right.seat);
+  return `<ol class="seat-rail-list" tabindex="0" aria-label="按座位号排列的玩家">${list.map((player, index) => {
     if (!player) return `<li class="seat empty"><span class="seat-number">${index + 1}</span><strong>空位</strong></li>`;
     const mine = player.id === selfId;
     const speaking = player.id === speakerId;
@@ -299,17 +330,22 @@ function seatMarkup(players, { selfId, hostId, speakerId, winners = [], lobby = 
   }).join('')}</ol>`;
 }
 
+function seatRailMarkup(players, options) {
+  return `<aside class="panel seat-rail" aria-label="玩家状态">
+    <div class="panel-heading"><h2>玩家席位</h2></div>${seatMarkup(players, options)}
+  </aside>`;
+}
+
 function lobbyMarkup(view) {
   const host = view.selfId === view.hostId;
   const settings = view.settings;
   const ready = view.players.length === 13;
-  return `<div class="board-layout">
-    <section class="panel">
+  return `<div class="table-layout">
+    <div class="lobby-main"><section class="panel">
       <div class="panel-heading"><h2>集结玩家</h2><span class="quiet">${view.players.length} / 13</span></div>
-      ${seatMarkup(view.players, { ...view, lobby: true })}
       <div class="inline-actions">${host
-        ? `<button class="button primary" type="button" data-room-action="start"${ready ? '' : ' disabled'}>开始发牌</button>`
-        : '<span class="quiet">等待房主开始发牌</span>'}</div>
+        ? `<button class="button primary" type="button" data-room-action="start"${ready ? '' : ' disabled'}>开始游戏</button>`
+        : '<span class="quiet">等待房主开始游戏</span>'}</div>
       ${ready ? '' : '<p class="note">复制邀请链接发给朋友，集齐 13 位玩家即可开局。</p>'}
     </section>
     <section class="panel">
@@ -324,7 +360,8 @@ function lobbyMarkup(view) {
         <div class="room-setting"><dt class="quiet">行动时限</dt><dd>${escaped(settings.turnSeconds)} 秒</dd></div>
         <div class="room-setting"><dt class="quiet">发言时限</dt><dd>${escaped(settings.speechSeconds)} 秒</dd></div>
       </dl>`}
-    </section>
+    </section></div>
+    ${seatRailMarkup(view.players, { ...view, lobby: true })}
   </div>`;
 }
 
@@ -378,12 +415,42 @@ function stageMarkup(game, host, solo) {
   </section>`;
 }
 
+function dealMarkup(game) {
+  const { available, drawnCount, readyCount, stage, total } = game.deal;
+  const drawing = stage === 'draw';
+  const action = game.action;
+  const canDraw = action?.type === 'draw';
+  const picked = new Map(available.map((card) => [card.seat, card]));
+  const deadline = action?.deadline ?? game.deadline;
+  return `<section class="panel stage deal-stage">
+    <div class="stage-heading"><div><p class="eyebrow">开局发牌</p><h2>${drawing ? '抽取身份牌' : '翻开身份牌'}</h2></div>
+      ${deadline ? `<time class="timer" data-deadline="${escaped(deadline)}" aria-label="剩余时间"></time>` : ''}
+    </div>
+    <p class="stage-description">${drawing
+      ? canDraw ? '点击一张编号牌。每张牌只能被一名玩家抽取。' : '已领取身份牌，等待其他玩家选牌。'
+      : '查看自己的身份并确认。所有玩家准备好后进入首夜。'}</p>
+    <div class="deal-progress"><progress aria-label="${drawing ? '已抽牌人数' : '已确认人数'}" value="${escaped(drawing ? drawnCount : readyCount)}" max="${escaped(total)}"></progress>
+      <span>${escaped(drawing ? drawnCount : readyCount)} / ${escaped(total)} ${drawing ? '已抽牌' : '已确认'}</span></div>
+    ${drawing ? `<ol class="deal-board" aria-label="编号身份牌">${Array.from({ length: total }, (_, index) => {
+      const number = index + 1;
+      const card = picked.get(number);
+      const mine = game.me.cardNumber === number;
+      const label = mine ? '已领取' : card ? '可抽取' : '已抽取';
+      return `<li style="--card-index:${index}"><button type="button" class="deck-card${mine ? ' picked' : ''}${card ? '' : ' taken'}"
+        ${canDraw && card ? `data-draw-card="${escaped(card.id)}"` : 'disabled'} aria-label="${number} 号牌，${label}">
+        <span class="deck-card-number">${number}</span><span class="deck-card-status">${mine ? '我的牌' : card ? '抽牌' : '已抽'}</span>
+      </button></li>`;
+    }).join('')}</ol>` : ''}
+  </section>`;
+}
+
 function roleMarkup(game) {
+  if (!game.me.roleId) return '';
   const me = game.me;
   const partner = game.players.find((player) => player.id === me.partnerId);
   const allies = me.allies.map((id) => playerLabel(game.players.find((player) => player.id === id))).filter(Boolean);
   return `<section class="panel role">
-    <div class="panel-heading"><h2>我的身份牌</h2></div>
+    <div class="panel-heading"><h2>我的身份牌</h2>${me.cardNumber ? `<span class="quiet">${escaped(me.cardNumber)} 号牌</span>` : ''}</div>
     <div class="role-content">
       <div id="my-dealt-card" class="dealt-card${roleRevealed ? ' revealed' : ''}">
         <div class="dealt-flip" aria-hidden="true"><span class="dealer-back"><span class="emblem"></span></span>${faceMarkup(me.roleId)}</div>
@@ -399,6 +466,7 @@ function roleMarkup(game) {
       </div>
     </div>
     <div id="my-role-intel"${roleRevealed ? '' : ' hidden'}>${me.intel?.length ? `<p class="note">仅你可见的情报</p>${eventList(me.intel)}` : ''}</div>
+    ${game.action?.type === 'ready' ? `<div class="inline-actions"><button class="button primary" type="button" data-deal-ready${roleRevealed ? '' : ' disabled'}>确认已查看</button></div>` : ''}
   </section>`;
 }
 
@@ -409,11 +477,14 @@ function eventList(events) {
 function playingMarkup(view) {
   const game = view.game;
   const bots = view.players.filter((player) => player.bot).map((player) => player.id);
-  return `<div class="board-layout playing-layout">
-    ${stageMarkup(game, view.hostId === view.selfId, view.mode === 'solo')}
+  const dealing = game.phase === 'deal';
+  return `<div class="table-layout">
+    <div class="playing-layout${dealing ? ' dealing' : ''}${game.me.roleId ? '' : ' needs-card'}">
+    ${dealing ? dealMarkup(game) : stageMarkup(game, view.hostId === view.selfId, view.mode === 'solo')}
     ${roleMarkup(game)}
-    <section class="panel play-log"><div class="panel-heading"><h2>公开记录</h2></div>${eventList(game.log)}</section>
-    <section class="panel play-seats"><div class="panel-heading"><h2>玩家席位</h2></div>${seatMarkup(game.players, { selfId: view.selfId, speakerId: game.speakerId, winners: game.winner?.playerIds, bots })}</section>
+    ${dealing ? '' : `<section class="panel play-log"><div class="panel-heading"><h2>公开记录</h2></div>${eventList(game.log)}</section>`}
+    </div>
+    ${seatRailMarkup(game.players, { selfId: view.selfId, speakerId: game.speakerId, winners: game.winner?.playerIds, bots })}
   </div>`;
 }
 
@@ -542,7 +613,7 @@ async function copyInvitation() {
 
 function pressFeedback(event) {
   if (motionPreference.matches) return;
-  const button = event.target.closest('.button, .menu-button, .menu-primary, .identity-badge, .icon-button');
+  const button = event.target.closest('.button, .menu-button, .menu-primary, .identity-badge, .icon-button, .deck-card');
   if (!button || button.disabled) return;
   const bounds = button.getBoundingClientRect();
   const ripple = Object.assign(document.createElement('span'), { className: 'press-ripple' });
@@ -578,6 +649,15 @@ document.addEventListener('click', (event) => {
     openRole(state.game.me.roleId, true);
   }
   if (event.target.closest('[data-reveal]')) revealRole();
+  const drawButton = event.target.closest('[data-draw-card]');
+  const readyButton = event.target.closest('[data-deal-ready]');
+  const action = state?.game?.action;
+  if (drawButton && action?.type === 'draw') {
+    void mutate('/action', { kind: 'step', round: state.round, turnId: action.id, target: drawButton.dataset.drawCard }, drawButton);
+  }
+  if (readyButton && !readyButton.disabled && roleRevealed && action?.type === 'ready') {
+    void mutate('/action', { kind: 'step', round: state.round, turnId: action.id, choice: 'ready' }, readyButton);
+  }
   const roomButton = event.target.closest('[data-room-action]');
   if (!roomButton) return;
   switch (roomButton.dataset.roomAction) {

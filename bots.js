@@ -3,7 +3,7 @@
 const { actGame, getGameView } = require('./game.js');
 
 const pacing = new WeakMap();
-const groupActions = new Set(['wolfVote', 'sheriffSignup', 'sheriffVote', 'vote']);
+const groupActions = new Set(['draw', 'ready', 'wolfVote', 'sheriffSignup', 'sheriffVote', 'vote']);
 const wolfRoles = new Set(['黑狼', '黑狼王', '白狼', '白狼王']);
 
 function evidenceFrom(view) {
@@ -137,6 +137,8 @@ function speechFor(view, evidence, ownId) {
 
 function chooseAction(view, ownId) {
   const { action } = view;
+  if (action.type === 'draw') return { target: action.targets[Math.floor(Math.random() * action.targets.length)].id };
+  if (action.type === 'ready') return { choice: 'ready' };
   if (action.type === 'cupid') {
     const pool = [...action.targets];
     const take = () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0].id;
@@ -194,6 +196,7 @@ function advanceBots(room, now = Date.now()) {
     pacing.delete(room);
     return false;
   }
+  if (active[0].view.deal?.stage === 'draw' && active[0].view.deal.drawnCount === 0) return false;
   const { action } = active[0].view;
   if (now >= action.deadline) return false;
   if (waiting?.game !== room.game || waiting.turnId !== action.id) {

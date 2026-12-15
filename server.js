@@ -25,6 +25,8 @@ const STATIC = new Map([
   ['/assets/white-wolf-king.png', ['assets/white-wolf-king.png', 'image/png']],
   ['/assets/roles-a.png', ['assets/roles-a.png', 'image/png']],
   ['/assets/roles-b.png', ['assets/roles-b.png', 'image/png']],
+  ['/assets/roles-a-v2.png', ['assets/roles-a-v2.png', 'image/png']],
+  ['/assets/roles-b-v2.png', ['assets/roles-b-v2.png', 'image/png']],
   ['/rules', ['../README.md', 'text/plain; charset=utf-8']],
 ]);
 

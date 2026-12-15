@@ -89,14 +89,14 @@ body:has(#home:not([hidden])) { background: radial-gradient(ellipse at 79% 38%, 
 .reshuffle:active { transform: scale(.95); }
 
 .role-face { position: relative; display: block; width: 100%; aspect-ratio: 2 / 3; overflow: hidden; background-color: #281e29; background-repeat: no-repeat; }
-.art-villager, .art-seer, .art-witch, .art-guard, .art-hunter, .art-idiot { background-image: url('/assets/roles-a.png'); background-size: 300% 200%; }
+.art-villager, .art-seer, .art-witch, .art-guard, .art-hunter, .art-idiot { background-image: url('/assets/roles-a-v2.png'); background-size: 300% 200%; }
 .art-villager { background-position: 0 0; }
 .art-seer { background-position: 50% 0; }
 .art-witch { background-position: 100% 0; }
 .art-guard { background-position: 0 100%; }
 .art-hunter { background-position: 50% 100%; }
 .art-idiot { background-position: 100% 100%; }
-.art-cupid, .art-blackKing, .art-blackWolf, .art-whiteWolf { background-image: url('/assets/roles-b.png'); background-size: 200% 200%; }
+.art-cupid, .art-blackKing, .art-blackWolf, .art-whiteWolf { background-image: url('/assets/roles-b-v2.png'); background-size: 200% 200%; }
 .art-cupid { background-position: 0 0; }
 .art-blackKing { background-position: 100% 0; }
 .art-blackWolf { background-position: 0 100%; }
@@ -127,24 +127,30 @@ body:has(#home:not([hidden])) { background: radial-gradient(ellipse at 79% 38%, 
 .dossier-copy section p { color: #dfd4df; }
 .dossier-copy .note { margin: 0; }
 
-.room { padding: 34px 0 48px; }
+.room.shell { width: min(1450px, calc(100% - 72px)); padding: 34px 0 48px; }
 .room-heading { display: flex; justify-content: space-between; align-items: end; gap: 16px; padding-bottom: 21px; border-bottom: 1px solid var(--line); margin-bottom: 21px; }
 .room-heading h1 { margin-top: 3px; font-family: var(--serif); font-size: clamp(27px, 4vw, 42px); line-height: 1.24; letter-spacing: .025em; }
 .room-heading aside { display: flex; justify-content: end; align-items: center; gap: 10px; flex-wrap: wrap; }
 .room-code { color: #ddd1d5; font-family: ui-monospace, monospace; letter-spacing: .14em; font-size: 15px; }
-.board-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, .9fr); gap: 18px; align-items: start; }
-.playing-layout { grid-template-areas: 'stage role' 'log seats'; }
+.table-layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(168px, 19vw, 230px); gap: 18px; align-items: start; }
+.lobby-main, .playing-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(210px, .85fr); gap: 18px; align-items: start; min-width: 0; }
+.playing-layout { grid-template-areas: 'stage role' 'log log'; }
+.playing-layout.dealing { grid-template-areas: 'stage role'; }
+.playing-layout.needs-card { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'stage'; }
 .playing-layout .stage { grid-area: stage; }
 .playing-layout .role { grid-area: role; }
 .playing-layout .play-log { grid-area: log; }
-.playing-layout .play-seats { grid-area: seats; }
 .panel { padding: clamp(16px, 2.4vw, 24px); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
 .panel-heading { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 14px; }
 .panel h2 { font-family: var(--serif); font-size: 23px; }
 .panel h3 { font-size: 16px; }
 .quiet { color: var(--quiet); }
 .note { margin-top: 10px; color: var(--quiet); font-size: 13px; }
-.seat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.seat-rail { position: sticky; top: 14px; padding: 13px; }
+.seat-rail .panel-heading { margin-bottom: 9px; }
+.seat-rail .panel-heading h2 { font-size: 19px; }
+.seat-rail-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-height: calc(100dvh - 103px); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; scrollbar-color: #765669 transparent; margin: 0; padding: 0 3px 2px 0; list-style: none; }
+.seat-rail-list:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 .seat { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-content: start; min-height: 53px; padding: 9px; border: 1px solid var(--line); border-radius: 7px; background: #141416; }
 .seat.empty { color: #918e98; border-style: dashed; }
 .seat.mine { border-color: #91505d; }
@@ -165,6 +171,19 @@ body:has(#home:not([hidden])) { background: radial-gradient(ellipse at 79% 38%, 
 .stage-heading { display: flex; justify-content: space-between; align-items: start; gap: 13px; }
 .stage-heading h2 { margin-top: 4px; font-size: clamp(24px, 4vw, 36px); }
 .stage-description { color: #d0cbd3; margin-top: 8px; }
+.deal-stage { background: radial-gradient(ellipse at 50% 0%, #6f344f55, transparent 65%), repeating-linear-gradient(121deg, #1a151c 0 10px, #1e1720 10px 11px); }
+.deal-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; color: #e3bcc7; font-size: 13px; margin-top: 14px; }
+.deal-progress progress { width: min(100%, 154px); height: 7px; accent-color: #c77c8f; }
+.deal-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: clamp(6px, 1.2vw, 12px); list-style: none; margin: 18px 0 0; padding: 3px 2px 7px; }
+.deal-board-in li { animation: deck-card-arrival .43s cubic-bezier(.15,.76,.27,1) both; animation-delay: calc(var(--card-index) * 23ms); }
+.deck-card { position: relative; width: 100%; max-width: 122px; min-width: 0; aspect-ratio: 2 / 3; display: grid; place-content: center; gap: 2px; padding: 6px 3px; overflow: hidden; border: 1px solid #b5758c; border-radius: 8px; background: radial-gradient(ellipse at center, #773e59e0, transparent 68%), repeating-linear-gradient(135deg, #302131 0 7px, #392639 7px 8px); box-shadow: 0 4px 10px #0008; color: #fce1d3; text-align: center; transition: transform .22s, box-shadow .22s, border-color .22s, opacity .22s; }
+.deck-card::before { content: ''; pointer-events: none; position: absolute; border: 1px solid #d29fa854; inset: 6%; border-radius: 5px; }
+.deck-card:hover:not(:disabled) { transform: translateY(-4px) rotate(-2deg); border-color: #ebc2c4; box-shadow: 0 9px 15px #922f5370; }
+.deck-card:active:not(:disabled) { transform: translateY(1px) scale(.94); }
+.deck-card-number { font: 700 clamp(19px, 3.1vw, 30px)/1.1 var(--serif); }
+.deck-card-status { font-size: 12px; line-height: 1.2; }
+.deck-card.taken { opacity: .61; background: #1b161e; border-style: dashed; box-shadow: none; }
+.deck-card.picked { opacity: 1; color: #fff1db; border-color: #f4be9a; box-shadow: inset 0 0 13px #c7855469; }
 .timer { color: var(--accent); white-space: nowrap; font: 20px/1.25 ui-monospace, monospace; padding: 8px 11px; border: 1px solid #5b424d; border-radius: 6px; }
 .role { border-color: #614959; background: radial-gradient(ellipse at 0% 100%, #3c263760, transparent 61%), var(--panel); }
 .role-content { display: flex; gap: 15px; align-items: start; }
@@ -207,6 +226,12 @@ body:has(#home:not([hidden])) { background: radial-gradient(ellipse at 79% 38%, 
 .event-day { color: #bfa2ac; }
 .winner { color: #f0c7cb; }
 .toast { position: fixed; z-index: 5; right: 20px; bottom: 20px; max-width: min(420px, calc(100% - 40px)); padding: 11px 14px; border: 1px solid #7a4b55; border-radius: 8px; background: #2e2229; box-shadow: 0 12px 25px #0007; color: #f4dce0; overflow-wrap: anywhere; }
+.moderator-cue { position: fixed; z-index: 6; inset: 0; display: grid; place-items: center; padding: 18px; pointer-events: none; background: radial-gradient(ellipse at center, #0d060bcc 0%, #1007118c 19%, transparent 65%); opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+.moderator-cue-card { width: min(560px, 100%); padding: 19px 22px; text-align: center; border: 1px solid #aa6f86; border-radius: 10px; background: linear-gradient(145deg, #2c1b2bfa, #171019fa); box-shadow: 0 0 32px #0b050bd6, 0 0 50px #b3678247; transform: translateY(9px) scale(.97); transition: transform .25s cubic-bezier(.15,.78,.31,1); }
+.moderator-cue-card .eyebrow { color: #ecaebc; }
+#moderator-message { margin-top: 5px; color: #fff0e1; font: 700 clamp(20px, 4vw, 33px)/1.4 var(--serif); white-space: pre-line; overflow-wrap: anywhere; }
+.moderator-cue[data-visible='true'] { opacity: 1; visibility: visible; }
+.moderator-cue[data-visible='true'] .moderator-cue-card { transform: translateY(0) scale(1); }
 
 .button, .menu-button, .menu-primary, .icon-button { position: relative; overflow: hidden; }
 .identity-badge { overflow: hidden; }
@@ -219,6 +244,10 @@ body:has(#home:not([hidden])) { background: radial-gradient(ellipse at 79% 38%, 
 @keyframes dealt-arrival {
   from { opacity: 0; transform: translate(-45px, -19px) rotate(-20deg) scale(.75); }
   to { opacity: 1; transform: translate(0) rotate(0) scale(1); }
+}
+@keyframes deck-card-arrival {
+  from { opacity: 0; transform: translateY(20px) rotate(-14deg) scale(.89); }
+  to { opacity: 1; transform: translateY(0) rotate(0) scale(1); }
 }
 @keyframes phase-arrival {
   from { opacity: .58; transform: translateY(8px); }
@@ -234,12 +263,21 @@ body:has(#home:not([hidden])) { background: radial-gradient(ellipse at 79% 38%, 
   to { opacity: 0; transform: scale(32); }
 }
 
+@media (max-width: 1050px) {
+  .lobby-main, .playing-layout { grid-template-columns: minmax(0, 1fr); }
+  .playing-layout { grid-template-areas: 'stage' 'role' 'log'; }
+  .playing-layout.dealing { grid-template-areas: 'role' 'stage'; }
+  .playing-layout.needs-card { grid-template-areas: 'stage'; }
+}
+
 @media (max-width: 800px) {
   .site-header-inner, .shell { width: calc(100% - 40px); }
   .home { gap: 38px; padding-block: 44px; }
-  .board-layout { grid-template-columns: minmax(0, 1fr); }
-  .playing-layout { grid-template-areas: 'role' 'stage' 'seats' 'log'; }
-  .seat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .room.shell { width: calc(100% - 28px); }
+  .table-layout { grid-template-columns: minmax(0, 1fr) clamp(100px, 23vw, 168px); gap: 10px; }
+  .seat-rail { padding: 8px; }
+  .seat-rail .panel-heading h2 { font-size: 16px; }
+  .seat { min-height: 43px; gap: 5px; padding: 5px; }
 }
 
 @media (max-width: 580px) {
@@ -256,11 +294,24 @@ body:has(#home:not([hidden])) { background: radial-gradient(ellipse at 79% 38%, 
   .gallery-card .face-name { font-size: 17px; }
   .role-dossier { grid-template-columns: minmax(0, 1fr); gap: 13px; }
   .dossier-art { width: min(50%, 165px); justify-self: center; }
-  .room { padding-top: 23px; }
+  .room.shell { width: calc(100% - 18px); padding-top: 23px; }
+  .table-layout { grid-template-columns: minmax(0, 1fr) clamp(86px, 24vw, 125px); gap: 8px; }
+  .seat-rail { padding: 5px; }
+  .seat-rail .panel-heading h2 { font-size: 14px; }
+  .seat-rail-list { padding-right: 1px; }
+  .seat { gap: 4px; padding: 4px; }
+  .seat strong, .seat .seat-number { font-size: 12px; }
+  .seat p { font-size: 10px; }
+  .playing-layout > .panel, .lobby-main > .panel { padding: 12px; }
+  .playing-layout .role-content { gap: 8px; }
+  .role-info h3 { font-size: 17px; }
+  .role-description, .role-meta, .role-info .eyebrow { font-size: 12px; }
+  .dealt-card { flex-basis: clamp(89px, 42%, 135px); width: clamp(89px, 42%, 135px); }
+  .deal-board { grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); }
+  .deck-card-status { font-size: 10px; }
   .room-heading { align-items: start; }
   .room-heading aside { flex-direction: column; align-items: end; }
   .room-heading aside .button { min-height: 36px; padding: 6px 9px; font-size: 13px; }
-  .seat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

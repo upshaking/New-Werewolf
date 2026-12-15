@@ -21,6 +21,7 @@ const CAMPS = { black: '黑狼营', white: '白狼营' };
 const FACTIONS = { good: '好人', wolves: '狼人', couple: '情侣阵营' };
 const SPEECH = new Set(['discussion', 'sheriffSpeech', 'runoffSpeech', 'lastWords']);
 const AFTER_DEATH = new Set(['lastWords', 'badge']);
+const ANNOUNCEMENT_MS = 2200;
 
 function task(type, data = {}) {
   return { type, ...data };
@@ -44,7 +45,7 @@ function living(room) {
 }
 
 function roleCamp(person) {
-  return ROLES[person.role].camp;
+  return ROLES[person.role]?.camp;
 }
 
 function faction(person, game) {
@@ -71,21 +72,34 @@ function intel(person, game, text) {
   if (person.intel.length > 30) person.intel.shift();
 }
 
+function availableCards(game) {
+  return game.deal.cards.filter((card) => !card.taken);
+}
+
+function takeCard(person, card) {
+  card.taken = true;
+  person.role = card.role;
+  person.cardNumber = card.seat;
+}
+
 function startGame(room, now = Date.now()) {
   if (room.game) throw new Error('本房间已经开局。');
   if (room.players.length !== DECK.length) throw new Error('满 13 人才能开始发牌。');
-  const roles = permutation(DECK);
-  const seats = Object.fromEntries(room.players.map((player, index) => [player.id, {
-    ...seatRef(player), role: roles[index], alive: true, publicAlive: true, revealed: false,
+  const cards = permutation(DECK).map((role, index) => ({
+    id: `card-${index + 1}`, seat: index + 1, name: `${index + 1} 号牌`, role, taken: false,
+  }));
+  const seats = Object.fromEntries(room.players.map((player) => [player.id, {
+    ...seatRef(player), role: null, cardNumber: null, alive: true, publicAlive: true, revealed: false,
     partnerId: null, disabledVote: false, intel: [],
   }]));
   room.game = {
-    people: seats, period: 'night', day: 0, sheriffId: null, current: null, serial: 0,
-    tasks: [task('beginNight')], deathSkills: [], dayDeaths: [], night: null,
+    people: seats, period: 'deal', day: 0, sheriffId: null, current: null, serial: 0,
+    tasks: [task('draw'), task('ready'), task('beginNight')], deathSkills: [], dayDeaths: [], night: null,
+    deal: { cards },
     guardPrevious: null, healUsed: false, poisonUsed: false, winner: null,
     log: [], logId: 0,
   };
-  log(room.game, '身份已经发放。请私下查看自己的身份。');
+  log(room.game, '身份牌已经洗好，请选择一张牌。');
   advance(room, now);
 }
 
@@ -160,9 +174,17 @@ function startNight(room) {
   game.period = 'night';
   game.night = { guard: null, knives: { black: null, white: null }, heal: null, poison: null, deaths: [], announcements: [] };
   log(game, `第 ${game.day} 夜开始。`);
-  const steps = [task('guard'), task('wolfVote', { camp: 'black' }), task('wolfVote', { camp: 'white' }), task('witch'), task('seer'), task('nightDeaths'), task('dawn')];
-  if (game.day === 1) steps.unshift(task('cupid'));
-  game.tasks.unshift(...steps);
+  const voices = [
+    ['守卫', task('guard')], ['黑狼营', task('wolfVote', { camp: 'black' })],
+    ['白狼营', task('wolfVote', { camp: 'white' })], ['女巫', task('witch')], ['预言家', task('seer')],
+  ];
+  if (game.day === 1) voices.unshift(['丘比特', task('cupid')]);
+  const cue = (text) => task('announcement', { text });
+  const steps = voices.flatMap(([name, action], index) => {
+    const close = index ? `${voices[index - 1][0]}请闭眼。\n` : '';
+    return [cue(`${close}${name}请睁眼。`), action];
+  });
+  game.tasks.unshift(cue('天黑请闭眼。'), ...steps, cue('预言家请闭眼。'), task('nightDeaths'), cue('天亮了，请睁眼。'), task('dawn'));
 }
 
 function nightDeaths(room) {
@@ -216,6 +238,7 @@ function voteCapable(person) {
 
 function turnActors(room, step) {
   const alive = living(room);
+  if (step.type === 'draw' || step.type === 'ready') return alive;
   if (['cupid', 'guard', 'witch', 'seer'].includes(step.type)) return alive.filter(person => person.role === step.type);
   if (step.type === 'wolfVote') return alive.filter(person => roleCamp(person) === step.camp);
   if (step.type === 'sheriffSignup') return alive;
@@ -242,6 +265,8 @@ function decision(room, step, person) {
     ...common, type, title, description, targets: candidates.map(seatRef), min: 1, max: 1, ...configuration,
   });
   switch (step.type) {
+    case 'draw': return pick('draw', '抽取身份牌', availableCards(game), '请选择一张还没有被抽走的牌。', { canPass: false });
+    case 'ready': return options('ready', '确认已查看身份', [{ value: 'ready', label: '已查看身份' }], false);
     case 'cupid': return pick('cupid', '选择两位情侣', alive, '可以把自己选为其中一位。', { min: 2, max: 2, canPass: false });
     case 'guard': return pick('guard', '选择守护对象', alive.filter(other => other.id !== game.guardPrevious), '今晚也可以空守。');
     case 'wolfVote': {
@@ -252,7 +277,10 @@ function decision(room, step, person) {
         return target ? `${voter.seat} 号选择 ${target.seat} 号` : `${voter.seat} 号弃权`;
       });
       const summary = votes.length ? ` 本营已投：${votes.join('、')}。` : '';
-      return pick('wolfVote', `${CAMPS[step.camp]}选刀`, targets, `同营只产生一个刀口，最高票平票则空刀。${summary}`);
+      const voteRound = step.voteRound ?? 1;
+      const title = `${CAMPS[step.camp]}${voteRound > 1 ? `复投 · 第 ${voteRound} 轮` : '选刀'}`;
+      const repeat = voteRound > 1 ? '上一轮最高票平票，请重新投票。' : '';
+      return pick('wolfVote', title, targets, `${repeat}唯一最高票确定刀口，全员弃权则空刀。${summary}`, { voteRound });
     }
     case 'witch': {
       const attacked = knifeTargets(room);
@@ -283,10 +311,10 @@ function actionable(room, step) {
   return turnActors(room, step).filter(actor => usableAction(decision(room, step, actor)));
 }
 
-function arm(room, step, now) {
+function arm(room, step, now, durationMs) {
   const fallback = SPEECH.has(step.type) ? 45 : 30;
   const seconds = Number(SPEECH.has(step.type) ? room.settings.speechSeconds : room.settings.turnSeconds);
-  step.deadline = now + (Number.isFinite(seconds) && seconds > 0 ? seconds : fallback) * 1000;
+  step.deadline = now + (durationMs ?? (Number.isFinite(seconds) && seconds > 0 ? seconds : fallback) * 1000);
   step.id = ++room.game.serial;
   step.submitted = Object.create(null);
   room.game.current = step;
@@ -312,6 +340,15 @@ function advance(room, now) {
     else if (step.type === 'nightDeaths') nightDeaths(room);
     else if (step.type === 'dawn') showDawn(room);
     else if (step.type === 'prepareDiscussion') prepareDiscussion(room);
+    else if (step.type === 'announcement') {
+      if (step.submitted) {
+        step.deadline = now + Math.max(0, step.remaining);
+        game.current = step;
+      } else {
+        const duration = room.settings.announcementMs ?? ANNOUNCEMENT_MS;
+        if (duration > 0) arm(room, step, now, duration);
+      }
+    }
     else {
       if (step.submitted) {
         step.deadline = now + Math.max(0, step.remaining);
@@ -406,16 +443,30 @@ function completeTurn(room) {
   const response = step.submitted[step.actor ?? actor?.id];
   game.current = null;
   switch (type) {
+    case 'draw': {
+      const untouched = permutation(availableCards(game));
+      for (const person of people(room)) {
+        if (!person.role) takeCard(person, untouched.pop());
+      }
+      log(game, '发牌完成，请查看并确认自己的身份。');
+      break;
+    }
+    case 'ready':
+      game.deal = null;
+      break;
     case 'cupid': pair(room, step); break;
     case 'guard': game.night.guard = response?.target ?? null; break;
     case 'wolfVote': {
       const { highest, entries } = countedVotes(room, step);
-      const knife = highest.length === 1 ? highest[0] : null;
-      game.night.knives[step.camp] = knife;
+      const tied = highest.length > 1;
+      const knife = highest[0] ?? null;
       for (const person of turnActors(room, step)) {
         if (entries.length) intel(person, game, `${CAMPS[step.camp]}票型：${entries.join('、')}。`);
-        intel(person, game, knife ? `本营选中 ${nameOf(game.people[knife])}。` : '本营今晚空刀。');
+        const result = tied ? '本营最高票平票，请重新选刀。' : knife ? `本营选中 ${nameOf(game.people[knife])}。` : '本营今晚空刀。';
+        intel(person, game, result);
       }
+      if (tied) game.tasks.unshift(task('wolfVote', { camp: step.camp, voteRound: (step.voteRound ?? 1) + 1 }));
+      else game.night.knives[step.camp] = knife;
       break;
     }
     case 'witch':
@@ -469,7 +520,7 @@ function tickGame(room, now = Date.now()) {
 
 function explode(room, player, target, now) {
   const game = room.game;
-  if (player.role !== 'whiteKing' || !player.alive) throw new Error('你当前不能发动自爆。');
+  if (game.period === 'deal' || player.role !== 'whiteKing' || !player.alive) throw new Error('你当前不能发动自爆。');
   const others = deathTargets(room, player);
   if (others.length && !others.some(person => person.id === target)) throw new Error('该目标当前无法选择。');
   if (!others.length && target != null) throw new Error('场上没有可选的其他玩家。');
@@ -511,7 +562,9 @@ function validateSelection(action, body) {
     }
     return { targets: body.targets };
   }
-  if (!action.targets.some(target => target.id === body.target)) throw new Error('请选择一个有效的目标。');
+  if (!action.targets.some(target => target.id === body.target)) {
+    throw new Error(action.type === 'draw' ? '这张身份牌已被抽走或不存在，请选择另一张。' : '请选择一个有效的目标。');
+  }
   return { target: body.target };
 }
 
@@ -537,6 +590,7 @@ function actGame(room, playerId, body, now = Date.now()) {
   if (body.kind !== 'step') throw new Error('无法识别这项操作。');
   const action = decision(room, step, player);
   const submitted = validateSelection(action, body);
+  if (step.type === 'draw') takeCard(player, availableCards(game).find((card) => card.id === submitted.target));
   if (action.type === 'speak' && body.text != null) {
     if (typeof body.text !== 'string') throw new Error('发言必须是文字。');
     if (body.text.trim()) say(game, step, player, body.text);
@@ -550,6 +604,11 @@ function actGame(room, playerId, body, now = Date.now()) {
 
 function describePhase(game) {
   if (game.winner) return ['ended', '对局结束', game.winner.description];
+  if (game.period === 'deal') {
+    return game.current?.type === 'draw'
+      ? ['deal', '抽取身份牌', '每位玩家选择一张盖着的牌，抽完后确认自己的身份。']
+      : ['deal', '确认身份', '查看自己的牌面。全员确认后进入首夜。'];
+  }
   if (game.period === 'night') return ['night', `第 ${game.day} 夜`, '夜间行动正在进行。请等待自己的行动提示。'];
   const type = game.current?.type;
   const phases = {
@@ -578,11 +637,19 @@ function getGameView(room, playerId) {
   const step = game.current;
   const role = ROLES[player.role];
   const camp = roleCamp(player);
-  const canExplode = !game.winner && player.alive && player.role === 'whiteKing';
+  const canExplode = phase !== 'deal' && !game.winner && player.alive && player.role === 'whiteKing';
   const action = step && !Object.hasOwn(step.submitted, playerId) && actionable(room, step).some(actor => actor.id === playerId) ? decision(room, step, player) : null;
+  const remaining = game.deal ? availableCards(game) : [];
   return {
     phase, phaseTitle, phaseDescription, day: game.day,
     deadline: phase === 'night' ? action?.deadline ?? null : step?.deadline ?? null,
+    deal: game.deal ? {
+      stage: step.type === 'draw' ? 'draw' : 'ready', available: remaining.map(seatRef),
+      drawnCount: game.deal.cards.length - remaining.length,
+      readyCount: step.type === 'ready' ? Object.keys(step.submitted).length : 0,
+      total: game.deal.cards.length,
+    } : null,
+    announcement: step?.type === 'announcement' ? { id: step.id, text: step.text, until: step.deadline } : null,
     players: people(room).map(person => ({
       ...seatRef(person), alive: game.winner || person.id === playerId ? person.alive : person.publicAlive,
       badge: room.settings.sheriff && game.sheriffId === person.id,
@@ -590,9 +657,10 @@ function getGameView(room, playerId) {
       ...(game.winner ? { faction: FACTIONS[faction(person, game)], partnerId: person.partnerId } : {}),
     })),
     me: {
-      role: role.name, roleId: player.role, description: role.text, faction: FACTIONS[faction(player, game)], camp: CAMPS[camp] ?? null,
+      role: role?.name ?? null, roleId: player.role, description: role?.text ?? null,
+      faction: role ? FACTIONS[faction(player, game)] : null, camp: CAMPS[camp] ?? null, cardNumber: player.cardNumber,
       alive: player.alive, partnerId: player.partnerId, canExplode, intel: [...player.intel],
-      allies: camp ? people(room).filter(other => other.id !== playerId && roleCamp(other) === camp).map(other => other.id) : [],
+      allies: camp && phase !== 'deal' ? people(room).filter(other => other.id !== playerId && roleCamp(other) === camp).map(other => other.id) : [],
     },
     action, log: [...game.log], winner: game.winner,
     explodeTargets: canExplode ? people(room).filter(other => other.id !== playerId && other.publicAlive).map(seatRef) : [],

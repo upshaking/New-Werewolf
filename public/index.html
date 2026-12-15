@@ -51,6 +51,9 @@
   <main id="room" class="room shell" hidden>
     <div id="room-content"></div>
     <div id="room-error" class="toast" role="status" hidden></div>
+    <aside id="moderator-cue" class="moderator-cue" role="status" aria-live="polite" aria-atomic="true" data-visible="false">
+      <div class="moderator-cue-card"><p class="eyebrow">主持人</p><p id="moderator-message"></p></div>
+    </aside>
   </main>
 
   <dialog id="entry-dialog" class="modal" aria-labelledby="entry-title">
@@ -67,7 +70,8 @@
   <dialog id="rules-dialog" class="modal" aria-labelledby="rules-title">
     <div class="modal-heading"><h2 id="rules-title">游戏规则</h2><form method="dialog"><button class="icon-button" type="submit" aria-label="关闭">×</button></form></div>
     <div class="rule-copy">
-      <p>每局 13 人。黑狼营与白狼营各两人，只认识同营队友。黑、白狼营每晚分别选刀，最终共享狼人阵营的胜负。</p>
+      <p>开局后点击一张编号牌，再翻看自己的身份。所有玩家确认看牌或确认时限结束后，主持人会宣布进入首夜。</p>
+      <p>每局 13 人。黑狼营与白狼营各两人，只认识同营队友。两营每晚分别选刀，同营最高票平票时在本营内重新投票。黑、白狼营共享狼方胜负。</p>
       <p>守卫和女巫若同晚守救同一个刀口，该玩家仍出局。白狼王存活时可以在昼夜自爆并带走一人。黑狼王死亡时可以带走一人。</p>
       <p>丘比特在首夜配对，两位情侣知道对方是谁。失去伴侣会殉情。人狼情侣只在场上剩下他们两人时获胜，丘比特选自己组成这类情侣时也按这个条件判胜。其余情况下，丘比特随好人判胜。</p>
       <p>白天依次发言，再投票放逐。白痴第一次被投票放逐时翻牌免死，之后仍可发言。房主可在开局前选择是否启用警长。</p>

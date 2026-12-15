@@ -7,15 +7,22 @@ const { actGame, getGameView, startGame } = require('../game.js');
 
 const DEAL_TIME = 1_000_000;
 
-function makeRoom({ sheriff = false, botDelayMs = 0, humanRole } = {}) {
+function makeRoom({ sheriff = false, botDelayMs = 0, humanRole, finishDeal = true } = {}) {
   const players = Array.from({ length: 13 }, (_, index) => ({
     id: `p${index + 1}`, seat: index + 1, name: `席位${index + 1}`,
   }));
   const room = {
     players, hostId: players[0].id, game: null,
-    settings: { sheriff, botDelayMs, turnSeconds: 45, speechSeconds: 60 },
+    settings: { sheriff, botDelayMs, turnSeconds: 45, speechSeconds: 60, announcementMs: 0 },
   };
   startGame(room, DEAL_TIME);
+  if (finishDeal) {
+    for (const { id } of players) {
+      const [card] = getGameView(room, id).action.targets;
+      actGame(room, id, { kind: 'step', target: card.id }, DEAL_TIME);
+    }
+    for (const { id } of players) actGame(room, id, { kind: 'step', choice: 'ready' }, DEAL_TIME);
+  }
   const humanId = humanRole
     ? players.find(({ id }) => getGameView(room, id).me.roleId === humanRole).id
     : players[0].id;
@@ -23,6 +30,21 @@ function makeRoom({ sheriff = false, botDelayMs = 0, humanRole } = {}) {
   room.bots = new Set(players.filter(({ id }) => id !== humanId).map(({ id }) => id));
   return { room, humanId };
 }
+
+test('the human has all thirteen cards to choose from before the bots draw', () => {
+  const { room, humanId } = makeRoom({ finishDeal: false });
+  assert.equal(advanceBots(room, DEAL_TIME + 1), false);
+  const draw = getGameView(room, humanId).action;
+  assert.equal(draw.targets.length, 13);
+  actGame(room, humanId, { kind: 'step', target: draw.targets[0].id }, DEAL_TIME + 2);
+  assert.equal(advanceBots(room, DEAL_TIME + 3), true);
+  const ready = getGameView(room, humanId).action;
+  assert.equal(ready.type, 'ready');
+  assert.equal(advanceBots(room, DEAL_TIME + 4), true);
+  assert.equal(getGameView(room, humanId).deal.readyCount, 12);
+  actGame(room, humanId, { kind: 'step', choice: 'ready' }, DEAL_TIME + 5);
+  assert.equal(getGameView(room, humanId).phase, 'night');
+});
 
 test('bots wait for the human and give visible bot actions some thinking time', () => {
   const { room, humanId } = makeRoom({ humanRole: 'cupid', botDelayMs: 600 });
@@ -57,7 +79,7 @@ test('a wolf bot follows an eligible target already chosen by its human packmate
 
 test('one human and twelve bots can complete solo matches through a final result', () => {
   for (const sheriff of [false, true]) {
-    const { room, humanId } = makeRoom({ sheriff });
+    const { room, humanId } = makeRoom({ sheriff, finishDeal: false });
     for (let step = 1; step < 550; step += 1) {
       const view = getGameView(room, humanId);
       if (view.winner) break;
@@ -71,7 +93,7 @@ test('one human and twelve bots can complete solo matches through a final result
       let body;
       if (action.type === 'cupid') body = { targets: action.targets.slice(0, 2).map(({ id }) => id) };
       else if (action.options) body = { choice: action.options[0].value };
-      else if (action.type === 'vote' || action.type === 'wolfVote') body = { target: action.targets[0].id };
+      else if (['draw', 'vote', 'wolfVote'].includes(action.type)) body = { target: action.targets[0].id };
       else body = { pass: true };
       actGame(room, humanId, { kind: 'step', turnId: action.id, ...body }, now);
     }
