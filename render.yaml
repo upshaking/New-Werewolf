@@ -2,6 +2,7 @@ services:
   - type: web
     runtime: node
     name: werewolf-dual-packs
+    region: singapore
     plan: free
     buildCommand: npm install --omit=dev
     startCommand: node server.js
